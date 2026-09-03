@@ -206,6 +206,7 @@ JIRA_PROJECT_KEY_PATTERN=^[A-Z0-9][A-Z0-9_]*$
 | `PORT` | Port for HTTP transports (default: `8000`) |
 | `HOST` | Host for HTTP transports (default: `0.0.0.0`) |
 | `READ_ONLY_MODE` | Disable write operations (`true`/`false`) |
+| `ATTACHMENT_ALLOWED_DIRS` | Extra directories (separated by `os.pathsep`: `:` on POSIX, `;` on Windows) from which attachment `file_path` values may be uploaded, in addition to the working directory. Useful for containerized servers that bind-mount a host folder, e.g. `/Users/me/Downloads`. Relative paths always resolve against the working directory. |
 | `MCP_VERBOSE` | Enable verbose logging (`true`/`false`) |
 | `MCP_VERY_VERBOSE` | Enable debug logging (`true`/`false`) |
 | `MCP_LOGGING_STDOUT` | Log to stdout instead of stderr (`true`/`false`) |

@@ -1859,9 +1859,12 @@ async def upload_attachment(
                 "Full path to the file to upload. Can be absolute (e.g., '/home/user/document.pdf' or 'C:\\Users\\name\\file.docx') "
                 "or relative to the current working directory (e.g., './uploads/document.pdf'). "
                 "If a file with the same name already exists, a new version will be created. "
-                "Requires the server to be able to read the path; for remote or "
-                "containerized servers use 'content_base64' instead. Provide either "
-                "'file_path' or 'content_base64', not both."
+                "Requires the server to be able to read the path; the path must be "
+                "inside the server's working directory or one of the directories "
+                "listed in the ATTACHMENT_ALLOWED_DIRS environment variable. For "
+                "remote or containerized servers without such a mount use "
+                "'content_base64' instead. Provide either 'file_path' or "
+                "'content_base64', not both."
             ),
             default=None,
         ),
@@ -1970,6 +1973,13 @@ async def upload_attachment(
             minor_edit=minor_edit,
         )
 
+    if not result.get("success", False):
+        # Surface the failure as a tool error instead of wrapping it in a
+        # success message (callers otherwise assume the upload worked).
+        raise ValueError(
+            f"Attachment upload failed: {result.get('error', 'unknown error')}"
+        )
+
     return json.dumps(
         {"message": "Attachment uploaded successfully", "attachment": result},
         indent=2,
@@ -2056,11 +2066,26 @@ async def upload_attachments(
         minor_edit=minor_edit,
     )
 
+    if not results.get("success", False):
+        raise ValueError(
+            f"Attachment upload failed: {results.get('error', 'unknown error')}"
+        )
+
+    uploaded_count = len(results.get("uploaded", []))
+    failed_count = len(results.get("failed", []))
+    if uploaded_count == 0 and failed_count > 0:
+        errors = "; ".join(
+            f"{f.get('file_path') or f.get('filename')}: {f.get('error')}"
+            for f in results["failed"]
+        )
+        raise ValueError(f"All {failed_count} attachment upload(s) failed: {errors}")
+
+    message = f"Uploaded {uploaded_count} attachment(s) successfully"
+    if failed_count:
+        message += f", {failed_count} failed"
+
     return json.dumps(
-        {
-            "message": f"Uploaded {len(results)} attachment(s) successfully",
-            "attachments": results,
-        },
+        {"message": message, "attachments": results},
         indent=2,
         ensure_ascii=False,
     )

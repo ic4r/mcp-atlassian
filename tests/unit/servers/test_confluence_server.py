@@ -1331,6 +1331,78 @@ async def test_upload_attachment(client, mock_confluence_fetcher):
 
 
 @pytest.mark.anyio
+async def test_upload_attachment_failure_raises(client, mock_confluence_fetcher):
+    """A failed upload (success=False) must surface as a tool error, not a success."""
+    mock_confluence_fetcher.upload_attachment.return_value = {
+        "success": False,
+        "error": "Path traversal detected: /Users/me/x.txt resolves outside /app",
+    }
+    with pytest.raises(Exception, match="Attachment upload failed.*Path traversal"):
+        await client.call_tool(
+            "confluence_upload_attachment",
+            {"content_id": "123456", "file_path": "/Users/me/x.txt"},
+        )
+
+
+@pytest.mark.anyio
+async def test_upload_attachments_reports_real_counts(client, mock_confluence_fetcher):
+    """Message counts uploaded files, not the number of keys in the result dict."""
+    response = await client.call_tool(
+        "confluence_upload_attachments",
+        {"content_id": "123456", "file_paths": "/a/file1.txt, /a/file2.txt"},
+    )
+    mock_confluence_fetcher.upload_attachments.assert_called_once_with(
+        content_id="123456",
+        file_paths=["/a/file1.txt", "/a/file2.txt"],
+        comment=None,
+        minor_edit=False,
+    )
+    result_data = json.loads(response.content[0].text)
+    assert result_data["message"] == "Uploaded 2 attachment(s) successfully"
+    assert result_data["attachments"]["uploaded"][1]["id"] == "att2"
+
+
+@pytest.mark.anyio
+async def test_upload_attachments_partial_failure_in_message(
+    client, mock_confluence_fetcher
+):
+    """Partial failures are reported in the message and kept in the payload."""
+    mock_confluence_fetcher.upload_attachments.return_value = {
+        "success": True,
+        "content_id": "123456",
+        "total": 2,
+        "uploaded": [{"filename": "ok.txt", "id": "att1"}],
+        "failed": [{"file_path": "/a/missing.txt", "error": "File not found"}],
+    }
+    response = await client.call_tool(
+        "confluence_upload_attachments",
+        {"content_id": "123456", "file_paths": "/a/ok.txt,/a/missing.txt"},
+    )
+    result_data = json.loads(response.content[0].text)
+    assert result_data["message"] == "Uploaded 1 attachment(s) successfully, 1 failed"
+    assert result_data["attachments"]["failed"][0]["error"] == "File not found"
+
+
+@pytest.mark.anyio
+async def test_upload_attachments_all_failed_raises(client, mock_confluence_fetcher):
+    """When every file fails the tool raises instead of claiming success."""
+    mock_confluence_fetcher.upload_attachments.return_value = {
+        "success": True,
+        "content_id": "123456",
+        "total": 1,
+        "uploaded": [],
+        "failed": [
+            {"file_path": "/Users/me/x.txt", "error": "Path traversal detected"}
+        ],
+    }
+    with pytest.raises(Exception, match="All 1 attachment upload\\(s\\) failed.*x.txt"):
+        await client.call_tool(
+            "confluence_upload_attachments",
+            {"content_id": "123456", "file_paths": "/Users/me/x.txt"},
+        )
+
+
+@pytest.mark.anyio
 async def test_upload_attachment_base64(client, mock_confluence_fetcher):
     """Test uploading an attachment via base64 content (filesystem-free)."""
     import base64
