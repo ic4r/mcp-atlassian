@@ -125,3 +125,71 @@ class TestValidateSafePath:
         monkeypatch.chdir(tmp_path)
         result = validate_safe_path("child.txt")
         assert result == (tmp_path / "child.txt").resolve()
+
+
+class TestValidateSafePathAllowedDirs:
+    """Tests for ATTACHMENT_ALLOWED_DIRS support in validate_safe_path."""
+
+    def test_allowed_dir_accepts_outside_path(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """Absolute path inside an allowed dir is accepted even outside base_dir."""
+        base = tmp_path / "base"
+        allowed = tmp_path / "downloads"
+        monkeypatch.setenv("ATTACHMENT_ALLOWED_DIRS", str(allowed))
+        target = allowed / "report.pdf"
+        result = validate_safe_path(str(target), base_dir=base)
+        assert result == target.resolve()
+
+    def test_allowed_dir_still_blocks_other_paths(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """Paths outside both base_dir and allowed dirs are still rejected."""
+        monkeypatch.setenv("ATTACHMENT_ALLOWED_DIRS", str(tmp_path / "downloads"))
+        with pytest.raises(ValueError, match="Path traversal detected"):
+            validate_safe_path("/etc/passwd", base_dir=tmp_path / "base")
+
+    def test_allowed_dir_blocks_traversal_out_of_allowed(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """../ escaping an allowed dir is rejected."""
+        allowed = tmp_path / "downloads"
+        monkeypatch.setenv("ATTACHMENT_ALLOWED_DIRS", str(allowed))
+        with pytest.raises(ValueError, match="Path traversal detected"):
+            validate_safe_path(
+                str(allowed / ".." / "secret.txt"), base_dir=tmp_path / "base"
+            )
+
+    def test_multiple_allowed_dirs_pathsep(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """Several dirs separated by os.pathsep are all honoured; blanks ignored."""
+        a = tmp_path / "a"
+        b = tmp_path / "b"
+        monkeypatch.setenv(
+            "ATTACHMENT_ALLOWED_DIRS", os.pathsep.join([str(a), "", f" {b} "])
+        )
+        assert (
+            validate_safe_path(str(a / "x"), base_dir=tmp_path / "base")
+            == (a / "x").resolve()
+        )
+        assert (
+            validate_safe_path(str(b / "y"), base_dir=tmp_path / "base")
+            == (b / "y").resolve()
+        )
+
+    def test_relative_path_not_resolved_against_allowed_dir(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """Relative paths stay anchored to base_dir, never to an allowed dir."""
+        base = tmp_path / "base"
+        monkeypatch.setenv("ATTACHMENT_ALLOWED_DIRS", str(tmp_path / "downloads"))
+        assert validate_safe_path("f.txt", base_dir=base) == (base / "f.txt").resolve()
+
+    def test_unset_env_behaves_as_before(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """Without the env var, only base_dir is permitted."""
+        monkeypatch.delenv("ATTACHMENT_ALLOWED_DIRS", raising=False)
+        with pytest.raises(ValueError, match="Path traversal detected"):
+            validate_safe_path(str(tmp_path / "other" / "f"), base_dir=tmp_path / "b")
