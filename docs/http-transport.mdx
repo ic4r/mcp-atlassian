@@ -205,6 +205,42 @@ callback. If a client tries to register the proxy callback as its redirect URI,
 registration is rejected with `invalid_redirect_uri` to prevent a callback loop.
 </Warning>
 
+### Google OAuth Gate (Single-Operator)
+
+Some MCP clients (e.g. Gemini) only connect to servers that support standard
+OAuth discovery + DCR. When the server runs with the operator's own Atlassian
+credentials (API token or PAT) and you only need to control *who may reach it*,
+enable the Google OAuth gate instead of the Atlassian OAuth proxy:
+
+```bash
+MCP_GATEWAY_OAUTH_PROVIDER=google
+GOOGLE_OAUTH_CLIENT_ID=your_client_id.apps.googleusercontent.com
+GOOGLE_OAUTH_CLIENT_SECRET=your_client_secret
+PUBLIC_BASE_URL=https://mcp.example.com
+MCP_OAUTH_ALLOWED_EMAILS=you@example.com
+ALLOW_GLOBAL_CRED_FALLBACK=true
+
+# Optional
+MCP_GATEWAY_TOKEN=static_token_for_non_oauth_clients
+MCP_OAUTH_JWT_SIGNING_KEY=stable_signing_key
+```
+
+- Clients sign in with Google; only verified accounts listed in
+  `MCP_OAUTH_ALLOWED_EMAILS` are admitted.
+- The bearer token only admits the caller. It is never treated as an Atlassian
+  credential, so every Atlassian call uses the server's global credentials.
+- If `MCP_GATEWAY_TOKEN` is set, `Authorization: Bearer <token>` is accepted as
+  well, so clients without OAuth support keep working.
+- Register `<PUBLIC_BASE_URL>/auth/callback` as an authorized redirect URI in the
+  Google OAuth client (Web application).
+
+<Warning>
+The server refuses to start when a required value is missing, so it never comes
+up unprotected. The gate cannot be combined with `ATLASSIAN_OAUTH_PROXY_ENABLE`.
+All admitted callers act as the same Atlassian user, so only list accounts that
+should share the operator's permissions.
+</Warning>
+
 ### Multi-Cloud Support
 
 For multi-tenant applications where each user connects to their own Atlassian cloud instance:

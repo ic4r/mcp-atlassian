@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from fastmcp import FastMCP
 from fastmcp import settings as fastmcp_settings
 from fastmcp.exceptions import NotFoundError
+from fastmcp.server.auth.oauth_proxy import OAuthProxy
 from fastmcp.server.event_store import EventStore
 from fastmcp.server.http import StarletteWithLifespan
 from fastmcp.tools import Tool as FastMCPTool
@@ -45,6 +46,7 @@ from .client_storage import build_oauth_client_storage_from_env
 from .confluence import confluence_mcp
 from .context import MainAppContext
 from .error_handling import ErrorPreservingFastMCP
+from .gateway_auth import build_gateway_auth_provider, is_gateway_oauth_enabled
 from .jira import jira_mcp
 from .oauth_proxy import HardenedOAuthProxy, parse_env_list
 
@@ -486,7 +488,11 @@ class UserTokenMiddleware:
 
         # Skip auth header processing if IGNORE_HEADER_AUTH is set
         # (useful for GCP Cloud Run / AWS ALB that inject Authorization headers)
-        ignore_header_auth = is_env_truthy("IGNORE_HEADER_AUTH")
+        # Gateway OAuth only admits the caller; its bearer token is not an
+        # Atlassian credential, so Atlassian calls use the global credentials.
+        ignore_header_auth = (
+            is_env_truthy("IGNORE_HEADER_AUTH") or is_gateway_oauth_enabled()
+        )
 
         # Only process authentication for our MCP endpoint
         if (
@@ -825,8 +831,15 @@ def _is_cloud_instance(instance_url: str) -> bool:
     return is_atlassian_cloud_url(instance_url) or parsed_host == "auth.atlassian.com"
 
 
-def _build_auth_provider() -> HardenedOAuthProxy | None:
+def _build_auth_provider() -> OAuthProxy | None:
     """Create an opt-in OAuth proxy auth provider with DCR + discovery support."""
+    if is_gateway_oauth_enabled():
+        if is_env_truthy(OAUTH_PROXY_ENABLE_ENV, "false"):
+            raise ValueError(
+                f"{OAUTH_PROXY_ENABLE_ENV} and gateway OAuth cannot be enabled together"
+            )
+        return build_gateway_auth_provider()
+
     if not is_env_truthy(OAUTH_PROXY_ENABLE_ENV, "false"):
         logger.info(
             "OAuth proxy auth provider disabled; set %s=true to enable DCR/proxy routes.",
