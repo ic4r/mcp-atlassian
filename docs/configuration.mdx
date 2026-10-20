@@ -215,6 +215,12 @@ JIRA_PROJECT_KEY_PATTERN=^[A-Z0-9][A-Z0-9_]*$
 | `ATLASSIAN_OAUTH_ALLOWED_CLIENT_REDIRECT_URIS` | Comma-separated allowed redirect URI patterns for DCR clients |
 | `ATLASSIAN_OAUTH_ALLOWED_GRANT_TYPES` | Comma-separated grant types allowed during DCR |
 | `ATLASSIAN_OAUTH_REQUIRE_CONSENT` | Require local consent page before upstream redirect (`true`/`false`) |
+| `MCP_GATEWAY_OAUTH_PROVIDER` | Set to `google` to require Google sign-in for HTTP clients while Atlassian calls use the global credentials. See [Google OAuth Gate](/http-transport#google-oauth-gate-single-operator) |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth client used by the gateway OAuth gate |
+| `MCP_OAUTH_ALLOWED_EMAILS` | Comma-separated Google accounts admitted by the gateway OAuth gate |
+| `MCP_GATEWAY_TOKEN` | Optional static bearer token also accepted by the gateway OAuth gate |
+| `MCP_OAUTH_JWT_SIGNING_KEY` | Optional signing key for tokens issued by the gateway OAuth gate |
+| `MCP_OAUTH_ALLOWED_CLIENT_REDIRECT_URIS` | Comma-separated allowed redirect URI patterns for DCR clients of the gateway OAuth gate |
 | `IGNORE_HEADER_AUTH` | Bypass proxy-injected auth headers. For GCP Cloud Run, AWS ALB deployments where load balancers inject Authorization headers (`true`/`false`) |
 
 See [.env.example](https://github.com/sooperset/mcp-atlassian/blob/main/.env.example) for all available options.
